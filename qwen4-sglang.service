@@ -1,5 +1,5 @@
 [Unit]
-Description=Qwen4-35B-A3B-NVFP4 SGLang Server (DFlash2 B=8, FP8 KV, 120GB HiCache)
+Description=Qwen4-35B-A3B-NVFP4 SGLang Server (Arm 4: DFlash2 B=8 Ring+FA4, FP8 QSA Indexer, Bit-Exact NIB7 lm_head, FP8 KV, 120GB HiCache)
 After=network-online.target
 Wants=network-online.target
 
@@ -14,6 +14,12 @@ Environment=PORT=8014
 Environment=CUDA_VISIBLE_DEVICES=0
 Environment=CPU_AFFINITY=0-15
 Environment=DFLASH_BLOCK_SIZE=8
+Environment=SGLANG_ENABLE_DFLASH_DRAFT_KV_RING=1
+Environment=DRAFT_ATTN_BACKEND=fa4
+Environment=QSA_INDEXER_DTYPE=fp8_e4m3
+# Set SGLANG_SM120_LOSSLESS_LM_HEAD=0 to run with stock BF16 cuBLAS lm_head
+Environment=SGLANG_SM120_LOSSLESS_LM_HEAD=1
+Environment=SGLANG_SM120_LOSSLESS_FREE_WEIGHT=1
 Environment=MEM_FRACTION=0.78
 Environment=HICACHE_SIZE=120
 ExecStart=/usr/bin/env bash /opt/qwen4-rtx-pro-6000/serve_qwen4_rtx_pro_6000_dflash_b8.sh
