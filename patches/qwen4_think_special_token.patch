@@ -1,0 +1,19 @@
+--- a/sglang/srt/entrypoints/openai/serving_chat.py
++++ b/sglang/srt/entrypoints/openai/serving_chat.py
+@@ -3452,6 +3452,16 @@
+             request.skip_special_tokens = False
+         elif self.reasoning_parser == "muse":
+             request.skip_special_tokens = False
++        elif self.reasoning_parser in ("qwen3", "qwen3-thinking"):
++            # Qwen4 marks </think> (248069) as a special token; preserve it for reasoning_parser.
++            tok = getattr(self.tokenizer_manager, "tokenizer", None)
++            if tok is not None:
++                try:
++                    tid = tok.convert_tokens_to_ids("</think>")
++                    if tid is not None and tid in getattr(tok, "all_special_ids", ()):
++                        request.skip_special_tokens = False
++                except Exception:
++                    pass
+ 
+     def supports_native_reasoning_history(self) -> bool:
+         """Whether the chat encoder or template takes history as ``reasoning_content``

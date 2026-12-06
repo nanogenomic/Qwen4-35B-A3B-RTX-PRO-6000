@@ -1,0 +1,27 @@
+[Unit]
+Description=Qwen4-35B-A3B-NVFP4 SGLang Server (DFlash2 B=8, FP8 KV, 120GB HiCache)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/qwen4-rtx-pro-6000
+Environment=PYTHON_BIN=python3
+Environment=MODEL_PATH=/models/Qwen4-35B-A3B-NVFP4
+Environment=DRAFT_MODEL_PATH=/models/Qwen4-35B-A3B-NVFP4/dflash2
+Environment=HOST=127.0.0.1
+Environment=PORT=8014
+Environment=CUDA_VISIBLE_DEVICES=0
+Environment=CPU_AFFINITY=0-15
+Environment=DFLASH_BLOCK_SIZE=8
+Environment=MEM_FRACTION=0.78
+Environment=HICACHE_SIZE=120
+ExecStart=/usr/bin/env bash /opt/qwen4-rtx-pro-6000/serve_qwen4_rtx_pro_6000_dflash_b8.sh
+Restart=on-failure
+RestartSec=20
+TimeoutStartSec=infinity
+TimeoutStopSec=45
+KillMode=control-group
+
+[Install]
+WantedBy=default.target

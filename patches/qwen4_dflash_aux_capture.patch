@@ -1,0 +1,109 @@
+--- a/sglang/srt/models/qwen4_exp.py
++++ b/sglang/srt/models/qwen4_exp.py
+@@ -1928,16 +1928,23 @@
+         hidden_states: torch.Tensor,
+         forward_batch: ForwardBatch,
+         ple_batch: Optional[Union[_PLEBatch, _BreakablePLEBatch]],
++        captured_last_layer_outputs: Optional[Any] = None,
+     ) -> torch.Tensor:
+         # The read runs inside prepare and reaches the PLE batch through the
+         # layer for the duration of that call.
+         if self.ple is None:
+-            return self.attn_boundary.prepare(hidden_states, forward_batch)
+-        self._ple_forward_batch, self._ple_batch = forward_batch, ple_batch
+-        try:
+-            return self.attn_boundary.prepare(hidden_states, forward_batch)
+-        finally:
+-            self._ple_forward_batch = self._ple_batch = None
++            out = self.attn_boundary.prepare(hidden_states, forward_batch)
++        else:
++            self._ple_forward_batch, self._ple_batch = forward_batch, ple_batch
++            try:
++                out = self.attn_boundary.prepare(hidden_states, forward_batch)
++            finally:
++                self._ple_forward_batch = self._ple_batch = None
++        if captured_last_layer_outputs is not None:
++            # Matches qwengine forward.cpp: capture post-gr_read ws.mix [T, hidden_size]
++            hs = out[0] if isinstance(out, tuple) else out
++            captured_last_layer_outputs.capture(hs)
++        return out
+ 
+     def _run_ffn_stage(
+         self, hidden_states: torch.Tensor, forward_batch: ForwardBatch
+@@ -2026,7 +2033,10 @@
+         forward_batch = kwargs.get("forward_batch", None)
+ 
+         hidden_states = self._prepare_attn_stage(
+-            hidden_states, forward_batch, kwargs.get("ple_batch")
++            hidden_states,
++            forward_batch,
++            kwargs.get("ple_batch"),
++            captured_last_layer_outputs=kwargs.get("captured_last_layer_outputs"),
+         )
+ 
+         if not forward_batch.forward_mode.is_idle():
+@@ -2234,7 +2244,10 @@
+         **kwargs: Any,
+     ):
+         hidden_states = self._prepare_attn_stage(
+-            hidden_states, forward_batch, kwargs.get("ple_batch")
++            hidden_states,
++            forward_batch,
++            kwargs.get("ple_batch"),
++            captured_last_layer_outputs=kwargs.get("captured_last_layer_outputs"),
+         )
+ 
+         if not forward_batch.forward_mode.is_idle():
+@@ -2433,6 +2446,8 @@
+                 else None
+             )
+         if not forward_batch.forward_mode.is_idle():
++            if len(aux_hidden_states) > 0:
++                return hidden_states, hc_hidden_states, aux_hidden_states
+             return hidden_states, hc_hidden_states
+ 
+         if len(aux_hidden_states) == 0:
+@@ -2493,13 +2508,23 @@
+         if isinstance(model_output, PPProxyTensors):
+             return model_output
+         if isinstance(model_output, tuple):
+-            hidden_states, self.last_hc_hidden_states = model_output
+-            self.last_hc_hidden_states = self._captured_hc_hidden_states(
+-                self.last_hc_hidden_states,
+-                input_ids,
+-                forward_batch,
+-            )
+-            return hidden_states
++            if len(model_output) == 3:
++                hidden_states, self.last_hc_hidden_states, aux_hidden_states = model_output
++                self.last_hc_hidden_states = self._captured_hc_hidden_states(
++                    self.last_hc_hidden_states,
++                    input_ids,
++                    forward_batch,
++                )
++                return hidden_states, aux_hidden_states
++            if not forward_batch.forward_mode.is_idle():
++                hidden_states, self.last_hc_hidden_states = model_output
++                self.last_hc_hidden_states = self._captured_hc_hidden_states(
++                    self.last_hc_hidden_states,
++                    input_ids,
++                    forward_batch,
++                )
++                return hidden_states
++            return model_output
+         return model_output
+ 
+ 
+@@ -2556,7 +2581,11 @@
+             pp_proxy_tensors=pp_proxy_tensors,
+         )
+         hc_hidden_states = self.model.last_hc_hidden_states
+-        if hc_hidden_states is not None and isinstance(output, LogitsProcessorOutput):
++        if (
++            not getattr(self, "capture_aux_hidden_states", False)
++            and hc_hidden_states is not None
++            and isinstance(output, LogitsProcessorOutput)
++        ):
+             output.hidden_states = hc_hidden_states
+         return output
+ 
